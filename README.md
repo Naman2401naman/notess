@@ -148,7 +148,7 @@ Generate VAPID keys with a compatible tool such as `npx web-push generate-vapid-
 
 `vercel.json` schedules:
 
-- `/api/cron/reminders` every 15 minutes
+- `/api/cron/reminders` daily at 09:00 UTC on Vercel Hobby
 - `/api/cron/daily-summary` daily after midnight
 
 For manual local testing:
