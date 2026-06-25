@@ -1,0 +1,227 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+enum EntryMood {
+  CALM
+  FOCUSED
+  GRATEFUL
+  HEAVY
+  JOYFUL
+  RESTLESS
+}
+
+enum AIJobType {
+  ENTRY_SUMMARY
+  DAILY_SUMMARY
+  GENERATED_IMAGE
+}
+
+enum AIJobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+model User {
+  id                 String              @id @default(auto()) @map("_id") @db.ObjectId
+  name               String?
+  email              String              @unique
+  emailVerified      DateTime?
+  image              String?
+  passwordHash       String?
+  timezone           String              @default("Asia/Calcutta")
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  accounts           Account[]
+  sessions           Session[]
+  diaryEntries       DiaryEntry[]
+  dailySummaries     DailySummary[]
+  generatedImages    GeneratedImage[]
+  reminderPreference ReminderPreference?
+  pushSubscriptions  PushSubscription[]
+  entryTags          EntryTag[]
+  aiJobLogs          AIJobLog[]
+
+  @@index([createdAt])
+}
+
+model DiaryEntry {
+  id               String      @id @default(auto()) @map("_id") @db.ObjectId
+  userId           String      @db.ObjectId
+  title            String
+  content          String
+  plainTextContent String
+  mood             EntryMood   @default(CALM)
+  tags             EntryTag[]
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  entryDate        DateTime    @default(now())
+  isDraft          Boolean     @default(false)
+  user             User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  aiJobLogs        AIJobLog[]
+
+  @@index([userId, entryDate])
+  @@index([userId, createdAt])
+  @@index([userId, isDraft])
+  @@index([mood])
+}
+
+model DailySummary {
+  id               String           @id @default(auto()) @map("_id") @db.ObjectId
+  userId           String           @db.ObjectId
+  summaryDate      DateTime
+  summaryText      String?
+  moodAnalysis     Json?
+  generatedTitle   String?
+  sourceEntryCount Int              @default(0)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  generatedImages  GeneratedImage[]
+  aiJobLogs        AIJobLog[]
+
+  @@unique([userId, summaryDate])
+  @@index([createdAt])
+}
+
+model GeneratedImage {
+  id          String        @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String        @db.ObjectId
+  summaryId   String?       @db.ObjectId
+  imageDate   DateTime?
+  imageUrl    String
+  promptUsed  String
+  style       String
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  summary     DailySummary? @relation(fields: [summaryId], references: [id], onDelete: SetNull)
+  aiJobLogs   AIJobLog[]
+
+  @@index([userId, createdAt])
+  @@index([userId, imageDate])
+  @@index([summaryId])
+}
+
+model ReminderPreference {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId          String   @unique @db.ObjectId
+  reminderEnabled Boolean  @default(false)
+  reminderTime    String   @default("20:30")
+  summaryEnabled  Boolean  @default(true)
+  timezone        String   @default("Asia/Calcutta")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([reminderEnabled, reminderTime])
+  @@index([summaryEnabled])
+}
+
+model PushSubscription {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  endpoint  String   @unique
+  p256dh     String
+  auth      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model EntryTag {
+  id        String      @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String      @db.ObjectId
+  entryId   String      @db.ObjectId
+  name      String
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entry     DiaryEntry  @relation(fields: [entryId], references: [id], onDelete: Cascade)
+
+  @@unique([entryId, name])
+  @@index([userId, name])
+  @@index([entryId])
+}
+
+model AIJobLog {
+  id               String          @id @default(auto()) @map("_id") @db.ObjectId
+  userId           String          @db.ObjectId
+  type             AIJobType
+  status           AIJobStatus     @default(QUEUED)
+  diaryEntryId     String?         @db.ObjectId
+  dailySummaryId   String?         @db.ObjectId
+  generatedImageId String?         @db.ObjectId
+  provider         String?
+  model            String?
+  promptHash       String?
+  errorMessage     String?
+  retryCount       Int             @default(0)
+  startedAt        DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  diaryEntry       DiaryEntry?     @relation(fields: [diaryEntryId], references: [id], onDelete: SetNull)
+  dailySummary     DailySummary?   @relation(fields: [dailySummaryId], references: [id], onDelete: SetNull)
+  generatedImage   GeneratedImage? @relation(fields: [generatedImageId], references: [id], onDelete: SetNull)
+
+  @@index([userId, type, status])
+  @@index([createdAt])
+  @@index([diaryEntryId])
+  @@index([dailySummaryId])
+  @@index([generatedImageId])
+}
+
+model Account {
+  id                String  @id @default(auto()) @map("_id") @db.ObjectId
+  userId            String  @db.ObjectId
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  sessionToken String   @unique
+  userId       String   @db.ObjectId
+  expires      DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expires])
+}
+
+model VerificationToken {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
